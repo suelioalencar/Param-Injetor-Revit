@@ -19,6 +19,7 @@ namespace SharedParamInjector.Commands
     /// </summary>
     [Transaction(TransactionMode.Manual)]
     [Regeneration(RegenerationOption.Manual)]
+    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
     public class MapConnectorCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)

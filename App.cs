@@ -5,18 +5,23 @@ using System.Windows.Media.Imaging;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using SharedParamInjector.Licensing;
 
 namespace SharedParamInjector
 {
     /// <summary>
     /// Ponto de entrada do add-in. Cria a aba e os botões no ribbon do Revit.
     /// </summary>
+    [Obfuscation(Exclude = true, ApplyToMembers = true)]
     public class App : IExternalApplication
     {
         public Result OnStartup(UIControlledApplication application)
         {
             try
             {
+                if (!LicenseService.InitializeLicense())
+                    return Result.Cancelled;
+
                 string tabName = "SL Tools";
                 application.CreateRibbonTab(tabName);
 

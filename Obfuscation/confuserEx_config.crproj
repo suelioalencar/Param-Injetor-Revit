@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project outputDir="..\Confused" baseDir="..\bin\x64\Release\net48" xmlns="http://confuser.codeplex.com">
+  <module path="SharedParamInjector.dll">
+	<!-- Regra base: proteções solicitadas -->
+	<rule pattern="true" inherit="false">
+	  <protection id="rename" />
+	  <protection id="ctrl flow" />
+	  <protection id="constants" />
+	  <protection id="anti debug" />
+	  <protection id="anti dump" />
+	  <protection id="ref proxy" />
+	</rule>
+  </module>
+
+	<probePath>C:\Program Files\Autodesk\Revit 2026</probePath>
+</project>

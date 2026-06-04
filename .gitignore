@@ -5,6 +5,8 @@
 
 # dotenv files
 .env
+servidor/.env
+servidor/licenses.json
 
 # User-specific files
 *.rsuser

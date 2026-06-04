@@ -1,4 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
@@ -17,6 +17,10 @@
 
   <ItemGroup>
     <Reference Include="System.Drawing" />
+    <Reference Include="System.Net.Http" />
+    <Reference Include="System.Web.Extensions" />
+    <Reference Include="System.Management" />
+    <Reference Include="System.Reflection" />
     <Reference Include="PresentationCore">
       <HintPath>C:\Program Files (x86)\Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\PresentationCore.dll</HintPath>
     </Reference>
@@ -38,6 +42,21 @@
     <EmbeddedResource Include="Resources\icon_connector.png" />
     <EmbeddedResource Include="Resources\icon_manage.png" />
     <EmbeddedResource Include="Resources\icon_export_sheets.png" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="Installer\**\*.cs" />
+    <EmbeddedResource Remove="Installer\**\*" />
+    <None Remove="Installer\**\*" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="Installer\build_installer.ps1" />
+    <None Include="Installer\Wix\Addins\SharedParamInjector.2024.addin" />
+    <None Include="Installer\Wix\Addins\SharedParamInjector.2025.addin" />
+    <None Include="Installer\Wix\EULA.rtf" />
+    <None Include="Installer\Wix\SLToolsSetup.wxs" />
+    <None Include="Obfuscation\confuserEx_config.crproj" />
   </ItemGroup>
 
 </Project>

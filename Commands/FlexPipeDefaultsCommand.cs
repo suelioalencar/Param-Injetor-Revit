@@ -9,6 +9,7 @@ namespace SharedParamInjector.Commands
 {
     [Transaction(TransactionMode.Manual)]
     [Regeneration(RegenerationOption.Manual)]
+    [System.Reflection.Obfuscation(Exclude = true, ApplyToMembers = true)]
     public class FlexPipeDefaultsCommand : IExternalCommand
     {
         public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
