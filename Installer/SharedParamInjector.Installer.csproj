@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+	<OutputType>WinExe</OutputType>
+	<TargetFramework>net48</TargetFramework>
+	<UseWindowsForms>true</UseWindowsForms>
+	<AssemblyName>SharedParamInjector.Installer</AssemblyName>
+	<RootNamespace>SharedParamInjector.Installer</RootNamespace>
+	<Nullable>enable</Nullable>
+	  <LangVersion>9</LangVersion>
+  </PropertyGroup>
+
+  <ItemGroup>
+	<None Include="..\bin\x64\Release\net48\SharedParamInjector.dll">
+	  <Link>SharedParamInjector.dll</Link>
+	  <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+	</None>
+  </ItemGroup>
+</Project>
