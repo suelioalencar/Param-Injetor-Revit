@@ -4,7 +4,6 @@ using System.Linq;
 using System.Windows.Forms;
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
-using Autodesk.Revit.DB.Electrical;
 using Autodesk.Revit.UI;
 using Autodesk.Revit.UI.Selection;
 using SharedParamInjector.Models;
@@ -32,17 +31,11 @@ namespace SharedParamInjector.Commands
             try
             {
                 // ── 1. Garante que temos o caminho do arquivo de Shared Parameters ──
-                string sharedParamFile = ConfigDialog.LoadSavedPath();
+                string sharedParamFile = SharedParamPathHelper.EnsurePath(
+                    SharedParamPathHelper.LoadSavedPath());
 
-                if (string.IsNullOrEmpty(sharedParamFile) || !System.IO.File.Exists(sharedParamFile))
-                {
-                    using var configDlg = new ConfigDialog(sharedParamFile);
-                    if (configDlg.ShowDialog() != DialogResult.OK)
-                        return Result.Cancelled;
-
-                    sharedParamFile = configDlg.FilePath;
-                    ConfigDialog.SavePath(sharedParamFile);
-                }
+                if (string.IsNullOrEmpty(sharedParamFile))
+                    return Result.Cancelled;
 
                 // ── 2. Obtém a família a partir da seleção ──
                 Family? family = GetFamilyFromSelection(uiDoc, doc);
@@ -90,63 +83,6 @@ namespace SharedParamInjector.Commands
                 };
                 resultDlg.Show();
 
-                // ── 7. Se a família tem conector elétrico, oferece associação ──
-                // Precisamos reabrir o FamilyDocument para verificar (family foi invalidado)
-                // Buscamos a família recarregada pelo nome
-                Family? reloadedFamily = new FilteredElementCollector(doc)
-                    .OfClass(typeof(Family))
-                    .Cast<Family>()
-                    .FirstOrDefault(f => f.Name == familyName);
-
-                if (reloadedFamily != null && reloadedFamily.IsEditable)
-                {
-                    Document? familyDocCheck = null;
-                    bool hasConnector = false;
-                    ElectricalSystemType? currentSysType = null;
-                    try
-                    {
-                        familyDocCheck = doc.EditFamily(reloadedFamily);
-                        hasConnector = familyDocCheck != null &&
-                                       ConnectorParamAssociator.HasElectricalConnector(familyDocCheck);
-                        if (hasConnector && familyDocCheck != null)
-                            currentSysType = ConnectorParamAssociator.ReadSystemType(familyDocCheck);
-                    }
-                    finally
-                    {
-                        familyDocCheck?.Close(false);
-                    }
-
-                    if (hasConnector)
-                    {
-                        var ask = TaskDialog.Show("Conector Elétrico Detectado",
-                            "Esta família possui um conector elétrico.\n\n" +
-                            "Deseja associar os parâmetros nativos do conector " +
-                            "aos parâmetros compartilhados agora?",
-                            TaskDialogCommonButtons.Yes | TaskDialogCommonButtons.No);
-
-                        if (ask == TaskDialogResult.Yes)
-                        {
-                            using var connDlg = new ConnectorMappingDialog(familyName, allParams, currentSysType);
-                            if (connDlg.ShowDialog() == System.Windows.Forms.DialogResult.OK)
-                            {
-                                Family? famForAssoc = new FilteredElementCollector(doc)
-                                    .OfClass(typeof(Family))
-                                    .Cast<Family>()
-                                    .FirstOrDefault(f => f.Name == familyName);
-
-                                if (famForAssoc != null)
-                                {
-                                    string assocResult = ApplyConnectorAssociations(
-                                        doc, famForAssoc, connDlg.SelectedMappings,
-                                        sharedParamFile, connDlg.SelectedSystemType);
-
-                                    TaskDialog.Show("Resultado — Conector Elétrico", assocResult);
-                                }
-                            }
-                        }
-                    }
-                }
-
                 return Result.Succeeded;
             }
             catch (Autodesk.Revit.Exceptions.OperationCanceledException)
@@ -160,36 +96,6 @@ namespace SharedParamInjector.Commands
                     $"Ocorreu um erro:\n\n{ex.Message}\n\nDetalhes:\n{ex.StackTrace}");
                 return Result.Failed;
             }
-        }
-
-        /// <summary>
-        /// Abre o FamilyDocument, aplica as associações e recarrega a família.
-        /// </summary>
-        private static string ApplyConnectorAssociations(
-            Document projectDoc,
-            Family family,
-            List<ConnectorMapping> mappings,
-            string sharedParamsFilePath,
-            Autodesk.Revit.DB.Electrical.ElectricalSystemType? newSystemType = null)
-        {
-            string familyName = family.Name;
-            Document familyDoc = projectDoc.EditFamily(family);
-            if (familyDoc == null)
-                return "Não foi possível abrir o documento da família para associação.";
-
-            string assocResult;
-            try
-            {
-                assocResult = ConnectorParamAssociator.ApplyAssociations(
-                    familyDoc, mappings, sharedParamsFilePath, newSystemType);
-                familyDoc.LoadFamily(projectDoc, new FamilyLoadOptions());
-            }
-            finally
-            {
-                familyDoc.Close(false);
-            }
-
-            return $"Família: {familyName}\n" + assocResult;
         }
 
         /// <summary>

@@ -61,7 +61,7 @@ namespace SharedParamInjector.Commands
                 string familyName = family.Name;
 
                 // carrega caminho do arquivo de shared params (opcional — habilita botões de atalho)
-                string sharedParamFile = ConfigDialog.LoadSavedPath();
+                string sharedParamFile = Utils.SharedParamPathHelper.LoadSavedPath();
 
                 Document familyDoc = doc.EditFamily(family);
                 if (familyDoc == null)

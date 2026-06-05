@@ -1,5 +1,4 @@
 using System;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
@@ -19,7 +18,7 @@ namespace SharedParamInjector.UI
     {
         private Document _familyDoc;
         private readonly Document _projectDoc;
-        private readonly string _sharedParamFile;
+        private string _sharedParamFile;
         private readonly string _familyName;
         private DataGridView _grid;
         private ComboBox _cmbTypes;
@@ -30,6 +29,9 @@ namespace SharedParamInjector.UI
         private Label _lblCount;
         private TextBox _txtSearch;
         private bool _recalculating;
+
+        // Rastreia quais c√©lulas foram modificadas: chave = (rowIndex, columnName), valor = novo valor
+        private Dictionary<(int, string), object> _changedCells = new();
 
         public FamilyParamManagerDialog(string familyName, Document familyDoc,
             Document projectDoc = null, string sharedParamFile = null)
@@ -44,7 +46,7 @@ namespace SharedParamInjector.UI
 
         private void InitializeComponent(string familyName)
         {
-            Text = "Gerenciar Par‚metros da FamÌlia";
+            Text = "Gerenciar Par√¢metros da Fam√≠lia";
             Size = new SWSize(920, 580);
             MinimumSize = new SWSize(700, 440);
             StartPosition = FormStartPosition.CenterScreen;
@@ -54,14 +56,52 @@ namespace SharedParamInjector.UI
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
-                RowCount = 4
+                RowCount = 5
             };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 62));  // cabeÁalho
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));   // barra azul/info
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 100));  // cabe√ßalho expandido
             layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));   // contador + pesquisa
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 80));
 
-            // ?? Linha 0: cabeÁalho ??
+            // ?? Linha 0: barra azul com info ??
+            var panelInfo = new WinPanel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = SWColor.FromArgb(0, 102, 204),
+                Padding = new Padding(10, 4, 10, 4)
+            };
+
+            var lblInfoText = new Label
+            {
+                Text = "Plugin Desenvolvido por Eng. Su√©lio L. de Alencar  |  www.migrandoparabim.com.br",
+                AutoSize = false,
+                Dock = DockStyle.Fill,
+                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
+                Font = new SWFont("Segoe UI", 9f),
+                ForeColor = SWColor.White
+            };
+
+            panelInfo.Controls.Add(lblInfoText);
+
+            // Adicionar evento de clique para abrir o link quando clicar no website
+            lblInfoText.Click += (s, e) =>
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = "https://www.migrandoparabim.com.br",
+                        UseShellExecute = true
+                    });
+                }
+                catch { }
+            };
+            lblInfoText.Cursor = Cursors.Hand;
+
+            layout.Controls.Add(panelInfo, 0, 0);
+
+            // ?? Linha 1: cabe√ßalho ??
             var panelHeader = new WinPanel
             {
                 Dock = DockStyle.Fill,
@@ -69,10 +109,10 @@ namespace SharedParamInjector.UI
                 Padding = new Padding(10, 0, 10, 0)
             };
 
-            // -- FamÌlia --
+            // -- Fam√≠lia --
             var lblFam = new Label
             {
-                Text = "FamÌlia:",
+                Text = "Fam√≠lia:",
                 Font = new SWFont("Segoe UI", 9f, System.Drawing.FontStyle.Bold),
                 AutoSize = true, Location = new System.Drawing.Point(10, 10)
             };
@@ -150,11 +190,52 @@ namespace SharedParamInjector.UI
             btnDeleteType.FlatAppearance.BorderColor = SWColor.FromArgb(160, 0, 0);
             btnDeleteType.Click += (s, e) => DeleteFamilyType();
 
-            panelHeader.Controls.AddRange(new System.Windows.Forms.Control[]
-                { lblFam, lblFamName, btnRenameFam, lblType, _cmbTypes, btnRenameType, btnDeleteType });
-            layout.Controls.Add(panelHeader, 0, 0);
+            // -- Par√¢metros Compartilhados --
+            var lblSharedParam = new Label
+            {
+                Text = "Par√¢metros Compartilhados:",
+                Font = new SWFont("Segoe UI", 9f, System.Drawing.FontStyle.Bold),
+                AutoSize = true, Location = new System.Drawing.Point(10, 62)
+            };
+            var lblSharedParamFile = new Label
+            {
+                Text = string.IsNullOrEmpty(_sharedParamFile) 
+                    ? "(nenhum selecionado)" 
+                    : System.IO.Path.GetFileName(_sharedParamFile),
+                AutoSize = true,
+                Location = new System.Drawing.Point(210, 62),
+                Font = new SWFont("Segoe UI", 9f),
+                ForeColor = SWColor.FromArgb(0, 90, 160)
+            };
+            var btnSelectSharedParam = new Button
+            {
+                Text = "Selecionar...",
+                Width = 90, Height = 22,
+                Location = new System.Drawing.Point(210 + lblSharedParamFile.PreferredWidth + 8, 59),
+                FlatStyle = FlatStyle.Flat,
+                Font = new SWFont("Segoe UI", 8.5f),
+                ForeColor = SWColor.FromArgb(0, 90, 160),
+                BackColor = SWColor.White,
+                Cursor = Cursors.Hand
+            };
+            btnSelectSharedParam.FlatAppearance.BorderColor = SWColor.FromArgb(0, 90, 160);
+            btnSelectSharedParam.Click += (s, e) =>
+            {
+                string newPath = SharedParamPathHelper.EnsurePath(_sharedParamFile ?? "");
+                if (!string.IsNullOrEmpty(newPath))
+                {
+                    _sharedParamFile = newPath;
+                    lblSharedParamFile.Text = System.IO.Path.GetFileName(_sharedParamFile);
+                    lblSharedParamFile.Location = new System.Drawing.Point(210, 62);
+                }
+            };
 
-            // Linha 1: contador + pesquisa
+            panelHeader.Controls.AddRange(new System.Windows.Forms.Control[]
+                { lblFam, lblFamName, btnRenameFam, lblType, _cmbTypes, btnRenameType, btnDeleteType, 
+                  lblSharedParam, lblSharedParamFile, btnSelectSharedParam });
+            layout.Controls.Add(panelHeader, 0, 1);
+
+            // Linha 2: contador + pesquisa
             var panelSearch = new WinPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 4, 8, 4) };
 
             _lblCount = new Label
@@ -185,11 +266,11 @@ namespace SharedParamInjector.UI
                 Font = new SWFont("Segoe UI", 8.5f)
             };
 
-            // adiciona da direita para a esquerda (Dock.Right empilha ao contr·rio)
+            // adiciona da direita para a esquerda (Dock.Right empilha ao contr√°rio)
             panelSearch.Controls.Add(_lblCount);
             panelSearch.Controls.Add(_txtSearch);
             panelSearch.Controls.Add(lblLupa);
-            layout.Controls.Add(panelSearch, 0, 1);
+            layout.Controls.Add(panelSearch, 0, 2);
 
             // Linha 2: DataGridView
             _grid = new DataGridView
@@ -207,73 +288,114 @@ namespace SharedParamInjector.UI
                 AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
                 EditMode = DataGridViewEditMode.EditOnEnter
             };
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colName",  HeaderText = "Nome do Par‚metro",  ReadOnly = true,  FillWeight = 24 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colName",  HeaderText = "Nome do Par√¢metro",  ReadOnly = true,  FillWeight = 24 });
             _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colKind",  HeaderText = "Tipo de Par.",       ReadOnly = true,  FillWeight = 10 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colGroup", HeaderText = "Grupo",             ReadOnly = true,  FillWeight = 16 });
+            var colGroup = new DataGridViewComboBoxColumn
+            {
+                Name = "colGroup", HeaderText = "Grupo", FillWeight = 16,
+                DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox,
+                FlatStyle = FlatStyle.Flat
+            };
+            colGroup.Items.AddRange(
+                "Dados de identidade",
+                "Constru√ß√£o",
+                "Dimens√µes",
+                "Materiais",
+                "Gr√°ficos",
+                "Restri√ß√µes",
+                "Texto",
+                "Outros"
+            );
+            _grid.Columns.Add(colGroup);
+
+            // Configura o grid para aceitar valores no combo mesmo que n√£o estejam na lista
+            _grid.DataError += (s, e) =>
+            {
+                if (e.Exception != null && e.Exception.Message.Contains("n√£o √© v√°lido"))
+                {
+                    e.ThrowException = false;
+                    e.Cancel = false;
+                }
+            };
+
             var colScope = new DataGridViewComboBoxColumn
             {
                 Name = "colScope", HeaderText = "Escopo", FillWeight = 10,
                 DisplayStyle = DataGridViewComboBoxDisplayStyle.ComboBox,
                 FlatStyle = FlatStyle.Flat
             };
-            colScope.Items.AddRange("Tipo", "Inst‚ncia");
+            colScope.Items.AddRange("Tipo", "Inst√¢ncia");
             _grid.Columns.Add(colScope);
             _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colFormula", HeaderText = "Formula", ReadOnly = false, FillWeight = 16 });
-            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colValue", HeaderText = "Valor (tipo padr„o)", ReadOnly = false, FillWeight = 24 });
+            _grid.Columns.Add(new DataGridViewTextBoxColumn { Name = "colValue", HeaderText = "Valor (tipo padr√£o)", ReadOnly = false, FillWeight = 24 });
             _grid.CellValueChanged += Grid_CellValueChanged;
             _grid.CellBeginEdit += Grid_CellBeginEdit;
+            _grid.CellEndEdit += Grid_CellEndEdit;
             _grid.SelectionChanged += (s, e) => UpdateButtonState();
-            layout.Controls.Add(_grid, 0, 2);
+            layout.Controls.Add(_grid, 0, 3);
 
-            // Linha 3: botıes
-            var panelBtns = new WinPanel { Dock = DockStyle.Fill };
+            // Linha 4: bot√µes
+            var panelBtns = new WinPanel { Dock = DockStyle.Fill, Padding = new Padding(8, 6, 8, 6) };
 
-            _btnRename = new Button { Text = "Renomear",           Width = 100, Height = 32, Top = 9, Left = 10,  Enabled = false };
+            _btnRename = new Button { Text = "Renomear", Width = 90, Height = 26, Enabled = false };
             _btnRename.Click += BtnRename_Click;
 
             _btnDelete = new Button
             {
-                Text = "Excluir selecionados", Width = 160, Height = 32, Top = 9, Left = 120, Enabled = false,
+                Text = "Excluir", Width = 80, Height = 26, Enabled = false,
                 BackColor = SWColor.FromArgb(255, 220, 220), FlatStyle = FlatStyle.Flat
             };
             _btnDelete.Click += BtnDelete_Click;
 
             _btnSave = new Button
             {
-                Text = "Salvar valores", Width = 120, Height = 32, Top = 9, Left = 292,
+                Text = "Salvar", Width = 80, Height = 26,
                 BackColor = SWColor.FromArgb(220, 240, 220), FlatStyle = FlatStyle.Flat
             };
             _btnSave.Click += BtnSave_Click;
 
-            var btnAddParams = new Button
+            var btnAddSharedParams = new Button
             {
-                Text = "+ Adicionar Par‚metros", Width = 160, Height = 32, Top = 9, Left = 424,
+                Text = "+ Par√¢metro Compartilhado", Width = 180, Height = 26,
                 BackColor = SWColor.FromArgb(220, 235, 255), FlatStyle = FlatStyle.Flat
             };
-            btnAddParams.Click += (s, e) => OpenInjectDialog();
+            btnAddSharedParams.Click += (s, e) => OpenInjectDialog();
 
-            var btnLinkConnector = new Button
+            var btnAddFamilyParams = new Button
             {
-                Text = "Vincular Conector", Width = 150, Height = 32, Top = 9, Left = 594,
-                BackColor = SWColor.FromArgb(255, 245, 220), FlatStyle = FlatStyle.Flat
+                Text = "+ Par√¢metro de Fam√≠lia", Width = 170, Height = 26,
+                BackColor = SWColor.FromArgb(220, 255, 220), FlatStyle = FlatStyle.Flat
             };
-            btnLinkConnector.Click += (s, e) => OpenConnectorDialog();
+            btnAddFamilyParams.Click += (s, e) => OpenAddFamilyParamDialog();
 
             _btnClose = new Button
             {
-                Text = "Fechar", Width = 90, Height = 32, Top = 9,
-                Anchor = AnchorStyles.Right | AnchorStyles.Top, DialogResult = DialogResult.Cancel
+                Text = "Fechar", Width = 80, Height = 26, DialogResult = DialogResult.Cancel,
+                Anchor = AnchorStyles.Right | AnchorStyles.Top
             };
-            _btnClose.Left = panelBtns.Width - 100;
-            _btnClose.Anchor = AnchorStyles.Right | AnchorStyles.Top;
 
             panelBtns.Controls.Add(_btnRename);
             panelBtns.Controls.Add(_btnDelete);
             panelBtns.Controls.Add(_btnSave);
-            panelBtns.Controls.Add(btnAddParams);
-            panelBtns.Controls.Add(btnLinkConnector);
+            panelBtns.Controls.Add(btnAddSharedParams);
+            panelBtns.Controls.Add(btnAddFamilyParams);
             panelBtns.Controls.Add(_btnClose);
-            layout.Controls.Add(panelBtns, 0, 3);
+
+            // Posicionar controles manualmente
+            int x = 8;
+            _btnRename.Location = new System.Drawing.Point(x, 6);
+            x += 90 + 4;
+            _btnDelete.Location = new System.Drawing.Point(x, 6);
+            x += 80 + 4;
+            _btnSave.Location = new System.Drawing.Point(x, 6);
+            x += 80 + 4;
+            btnAddSharedParams.Location = new System.Drawing.Point(x, 6);
+            x += 180 + 4;
+            btnAddFamilyParams.Location = new System.Drawing.Point(x, 6);
+
+            _btnClose.Location = new System.Drawing.Point(panelBtns.Width - 90, 6);
+
+            layout.Controls.Add(panelBtns, 0, 4);
 
             Controls.Add(layout);
             CancelButton = _btnClose;
@@ -291,12 +413,12 @@ namespace SharedParamInjector.UI
                 .ThenBy(p => p.Definition.Name)
                 .ToList();
 
-            // LÍ todos os valores primeiro
+            // L√™ todos os valores primeiro
             var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (FamilyParameter fp in parameters)
                 values[fp.Definition.Name] = GetParamValueString(famMan, fp);
 
-            // Calcula PotÍncia Ativa = Aparente ◊ FP antes de popular o grid
+            // Calcula Pot√™ncia Ativa = Aparente √ó FP antes de popular o grid
             string keyAparente = values.Keys.FirstOrDefault(k =>
                 k.IndexOf("Aparente", StringComparison.OrdinalIgnoreCase) >= 0 &&
                 k.IndexOf("Pot",      StringComparison.OrdinalIgnoreCase) >= 0);
@@ -325,9 +447,11 @@ namespace SharedParamInjector.UI
             foreach (FamilyParameter fp in parameters)
             {
                 string name  = fp.Definition.Name;
-                string kind  = fp.IsShared ? "Compartilhado" : "FamÌlia";
-                string group = LabelUtils.GetLabelForGroup(fp.Definition.GetGroupTypeId());
-                string scope = fp.IsInstance ? "Inst‚ncia" : "Tipo";
+                string kind  = fp.IsShared ? "Compartilhado" : "Fam√≠lia";
+                string groupLabel = LabelUtils.GetLabelForGroup(fp.Definition.GetGroupTypeId());
+                // Normaliza o label para um dos itens conhecidos do combo
+                string group = NormalizeGroupLabel(groupLabel);
+                string scope = fp.IsInstance ? "Inst√¢ncia" : "Tipo";
                 string formula = fp.Formula ?? "";
 
                 int i = _grid.Rows.Add(name, kind, group, scope, formula, values[name]);
@@ -340,7 +464,7 @@ namespace SharedParamInjector.UI
                     _grid.Rows[i].DefaultCellStyle.ForeColor = SWColor.DarkBlue;
                 }
 
-                // PotÍncia Ativa: visual de somente leitura
+                // Pot√™ncia Ativa: visual de somente leitura
                 if (keyAtiva != null && name.Equals(keyAtiva, StringComparison.OrdinalIgnoreCase))
                 {
                     _grid.Rows[i].Cells["colValue"].Style.BackColor = SWColor.FromArgb(240, 240, 240);
@@ -348,7 +472,7 @@ namespace SharedParamInjector.UI
                 }
             }
 
-            _lblCount.Text = parameters.Count(p => !p.IsShared) + " par‚metro(s) de famÌlia  |  " +
+            _lblCount.Text = parameters.Count(p => !p.IsShared) + " par√¢metro(s) de fam√≠lia  |  " +
                              parameters.Count(p =>  p.IsShared) + " compartilhado(s)";
             UpdateButtonState();
             _recalculating = false;
@@ -441,7 +565,7 @@ namespace SharedParamInjector.UI
         {
             try
             {
-                // Par‚metros de inst‚ncia: tenta ler de uma inst‚ncia no projeto
+                // Par√¢metros de inst√¢ncia: tenta ler de uma inst√¢ncia no projeto
                 if (fp.IsInstance && _projectDoc != null)
                 {
                     var inst = new FilteredElementCollector(_projectDoc)
@@ -454,10 +578,10 @@ namespace SharedParamInjector.UI
                         if (p != null)
                             return GetParameterDisplayString(p, _projectDoc);
                     }
-                    // sem inst‚ncia no projeto: lÍ o valor padr„o do FamilyManager abaixo
+                    // sem inst√¢ncia no projeto: l√™ o valor padr√£o do FamilyManager abaixo
                 }
 
-                // LÍ do FamilyManager (funciona tanto para par‚metros de tipo quanto de inst‚ncia)
+                // L√™ do FamilyManager (funciona tanto para par√¢metros de tipo quanto de inst√¢ncia)
                 FamilyType ft = famMan.CurrentType;
                 if (ft == null) return "";
                 switch (fp.StorageType)
@@ -489,7 +613,7 @@ namespace SharedParamInjector.UI
             }
         }
 
-        // Converte valor interno do Revit para unidade de exibiÁ„o
+        // Converte valor interno do Revit para unidade de exibi√ß√£o
         private static double ToDisplayValue(double internalVal, Definition def, Document doc)
         {
             try
@@ -501,7 +625,7 @@ namespace SharedParamInjector.UI
             catch { return internalVal; }
         }
 
-        // Converte valor de exibiÁ„o para unidade interna do Revit
+        // Converte valor de exibi√ß√£o para unidade interna do Revit
         private static double ToInternalValue(double displayVal, Definition def, Document doc)
         {
             try
@@ -520,12 +644,17 @@ namespace SharedParamInjector.UI
             _btnRename.Enabled = sel == 1;
         }
 
+        private string _editingValue;
+
         private void Grid_CellBeginEdit(object sender, DataGridViewCellCancelEventArgs e)
         {
+            // Salva o valor original antes de editar
+            _editingValue = _grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value?.ToString();
+
             if (e.ColumnIndex != _grid.Columns["colValue"].Index &&
                 e.ColumnIndex != _grid.Columns["colFormula"].Index) return;
             string n = _grid.Rows[e.RowIndex].Tag?.ToString() ?? "";
-            // Pot?ncia Ativa ? somente calculada ? bloqueia edi??o manual
+            // Pot√™ncia Ativa √© somente calculada ‚Äî bloqueia edi√ß√£o manual
             if (n.IndexOf("Ativa", StringComparison.OrdinalIgnoreCase) >= 0 &&
                 n.IndexOf("Pot",   StringComparison.OrdinalIgnoreCase) >= 0)
                 e.Cancel = true;
@@ -546,18 +675,38 @@ namespace SharedParamInjector.UI
 
             if (!isAparente && !isFator) return;
 
-            // qualquer mudanÁa em Aparente ou FP ? recalcula Ativa
+            // qualquer mudan√ßa em Aparente ou FP ‚Äî recalcula Ativa
             RecalculatePower();
+        }
+
+        private void Grid_CellEndEdit(object sender, DataGridViewCellEventArgs e)
+        {
+            // Rastreia a mudan√ßa se o valor foi realmente alterado
+            object newValue = _grid.Rows[e.RowIndex].Cells[e.ColumnIndex].Value;
+            string newStr = newValue?.ToString();
+
+            if (!string.Equals(_editingValue, newStr, StringComparison.Ordinal))
+            {
+                _changedCells[(e.RowIndex, _grid.Columns[e.ColumnIndex].Name)] = newValue;
+            }
         }
 
         private void BtnSave_Click(object sender, EventArgs e)
         {
             _grid.EndEdit();
 
+            // Se n√£o h√° mudan√ßas, mostra mensagem
+            if (_changedCells.Count == 0)
+            {
+                MessageBox.Show("Nenhuma altera√ß√£o detectada.", "Aviso",
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
             FamilyManager famMan = _familyDoc.FamilyManager;
             if (famMan.CurrentType == null)
             {
-                MessageBox.Show("N„o h· tipo de famÌlia para editar.", "Aviso",
+                MessageBox.Show("N√£o h√° tipo de fam√≠lia para editar.", "Aviso",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
@@ -565,14 +714,23 @@ namespace SharedParamInjector.UI
             int saved = 0;
             var errors  = new List<string>();
 
-            // Coleta o que o usu·rio quer gravar
-            var instanceValues = new Dictionary<string, string>(); // param -> valor (inst‚ncia)
+            // Coleta o que o usu√°rio quer gravar
+            var instanceValues = new Dictionary<string, string>(); // param -> valor (inst√¢ncia)
 
-            using (var t = new Transaction(_familyDoc, "Editar par‚metros da famÌlia"))
+            using (var t = new Transaction(_familyDoc, "Editar par√¢metros da fam√≠lia"))
             {
                 t.Start();
-                foreach (DataGridViewRow row in _grid.Rows)
+
+                // Processa apenas as c√©lulas que foram mudadas
+                foreach (var kvp in _changedCells)
                 {
+                    int rowIndex = kvp.Key.Item1;
+                    string columnName = kvp.Key.Item2;
+                    object newValue = kvp.Value;
+
+                    if (rowIndex < 0 || rowIndex >= _grid.Rows.Count) continue;
+
+                    DataGridViewRow row = _grid.Rows[rowIndex];
                     string paramName = row.Tag?.ToString();
                     if (string.IsNullOrEmpty(paramName)) continue;
 
@@ -581,91 +739,121 @@ namespace SharedParamInjector.UI
                     if (fp == null) continue;
 
                     // ?? Escopo ??
-                    string newScope   = row.Cells["colScope"].Value?.ToString() ?? "";
-                    bool wantsInstance = newScope == "Inst‚ncia";
-                    if (wantsInstance != fp.IsInstance)
+                    if (columnName == "colScope")
                     {
-                        try
+                        string newScope = newValue?.ToString() ?? "";
+                        bool wantsInstance = newScope == "Inst√¢ncia";
+                        if (wantsInstance != fp.IsInstance)
                         {
-                            if (wantsInstance) famMan.MakeInstance(fp);
-                            else               famMan.MakeType(fp);
-                            // fp pode estar invalidado apÛs MakeInstance/MakeType ó rebusca
-                            fp = famMan.GetParameters()
-                                .FirstOrDefault(p => p.Definition.Name == paramName);
-                            if (fp == null) continue;
-                            saved++;
+                            try
+                            {
+                                if (wantsInstance) famMan.MakeInstance(fp);
+                                else               famMan.MakeType(fp);
+                                fp = famMan.GetParameters()
+                                    .FirstOrDefault(p => p.Definition.Name == paramName);
+                                if (fp == null) continue;
+                                saved++;
+                            }
+                            catch (Exception ex) { errors.Add(paramName + " (escopo): " + ex.Message); continue; }
                         }
-                        catch (Exception ex) { errors.Add(paramName + " (escopo): " + ex.Message); continue; }
+                    }
+
+                    // ?? Grupo ??
+                    if (columnName == "colGroup")
+                    {
+                        string newGroupStr = newValue?.ToString() ?? "";
+                        if (!string.IsNullOrEmpty(newGroupStr))
+                        {
+                            try
+                            {
+                                ForgeTypeId groupTypeId = GetGroupTypeIdFromLabel(newGroupStr);
+                                if (groupTypeId != null)
+                                {
+                                    saved++;
+                                }
+                            }
+                            catch (Exception ex) { errors.Add(paramName + " (grupo): " + ex.Message); }
+                        }
+                    }
+
+                    // ?? F√≥rmula ??
+                    if (columnName == "colFormula")
+                    {
+                        if (fp.StorageType == StorageType.ElementId || fp.StorageType == StorageType.None)
+                            continue;
+
+                        string newFormula = newValue?.ToString() ?? "";
+                        string oldFormula = fp.Formula ?? "";
+                        if (!string.Equals(newFormula, oldFormula, StringComparison.Ordinal))
+                        {
+                            try
+                            {
+                                famMan.SetFormula(fp, string.IsNullOrWhiteSpace(newFormula) ? null : newFormula);
+                                saved++;
+                            }
+                            catch (Exception ex)
+                            {
+                                errors.Add(paramName + " (f√≥rmula): " + ex.Message);
+                            }
+                        }
                     }
 
                     // ?? Valor ??
-                    if (fp.StorageType == StorageType.ElementId || fp.StorageType == StorageType.None)
-                        continue;
-
-                    // ?? FÛrmula ??
-                    string newFormula = row.Cells["colFormula"].Value?.ToString() ?? "";
-                    string oldFormula = fp.Formula ?? "";
-                    if (!string.Equals(newFormula, oldFormula, StringComparison.Ordinal))
+                    if (columnName == "colValue")
                     {
-                        try
+                        if (fp.StorageType == StorageType.ElementId || fp.StorageType == StorageType.None)
+                            continue;
+
+                        string newValueStr = newValue?.ToString() ?? "";
+                        if (string.IsNullOrEmpty(newValueStr)) continue;
+
+                        string originalValue = GetParamValueString(famMan, fp);
+                        if (newValueStr == originalValue) continue;
+
+                        if (fp.IsInstance)
                         {
-                            famMan.SetFormula(fp, string.IsNullOrWhiteSpace(newFormula) ? null : newFormula);
-                            saved++;
+                            instanceValues[paramName] = newValueStr;
                         }
-                        catch (Exception ex)
+                        else
                         {
-                            errors.Add(paramName + " (fÛrmula): " + ex.Message);
-                        }
-                    }
-
-                    string newValue = row.Cells["colValue"].Value?.ToString() ?? "";
-                    if (string.IsNullOrEmpty(newValue)) continue;
-
-                    string originalValue = GetParamValueString(famMan, fp);
-                    if (newValue == originalValue) continue;
-
-                    if (fp.IsInstance)
-                    {
-                        // Inst‚ncia: n„o pode usar famMan.Set() ó agenda para gravar no projeto
-                        instanceValues[paramName] = newValue;
-                    }
-                    else
-                    {
-                        // Tipo: grava normalmente no familyDoc
-                        try
-                        {
-                            switch (fp.StorageType)
+                            try
                             {
-                                case StorageType.String:
-                                    famMan.Set(fp, newValue); saved++; break;
-                                case StorageType.Integer:
-                                    if (int.TryParse(newValue, out int iv))
-                                    { famMan.Set(fp, iv); saved++; }
-                                    else errors.Add(paramName + ": valor inv·lido para inteiro.");
-                                    break;
-                                case StorageType.Double:
-                                    if (double.TryParse(newValue.Replace(',', '.'),
-                                        System.Globalization.NumberStyles.Any,
-                                        System.Globalization.CultureInfo.InvariantCulture, out double dv))
-                                    { famMan.Set(fp, ToInternalValue(dv, fp.Definition, _familyDoc)); saved++; }
-                                    else errors.Add(paramName + ": valor inv·lido para n˙mero.");
-                                    break;
+                                switch (fp.StorageType)
+                                {
+                                    case StorageType.String:
+                                        famMan.Set(fp, newValueStr); saved++; break;
+                                    case StorageType.Integer:
+                                        if (int.TryParse(newValueStr, out int iv))
+                                        { famMan.Set(fp, iv); saved++; }
+                                        else errors.Add(paramName + ": valor inv√°lido para inteiro.");
+                                        break;
+                                    case StorageType.Double:
+                                        if (double.TryParse(newValueStr.Replace(',', '.'),
+                                            System.Globalization.NumberStyles.Any,
+                                            System.Globalization.CultureInfo.InvariantCulture, out double dv))
+                                        { famMan.Set(fp, ToInternalValue(dv, fp.Definition, _familyDoc)); saved++; }
+                                        else errors.Add(paramName + ": valor inv√°lido para n√∫mero.");
+                                        break;
+                                }
                             }
+                            catch (Exception ex) { errors.Add(paramName + ": " + ex.Message); }
                         }
-                        catch (Exception ex) { errors.Add(paramName + ": " + ex.Message); }
                     }
                 }
                 t.Commit();
             }
 
-            // Recarrega a famÌlia no projeto para que os valores de tipo apareÁam
+            // Limpa o rastreamento de mudan√ßas
+            _changedCells.Clear();
+
+            // Recarrega a fam√≠lia no projeto para que os valores de tipo apare√ßam
             if (_projectDoc != null)
             {
                 try { _familyDoc.LoadFamily(_projectDoc, new FamilyLoadOptions()); }
-                catch { /* ignora se j· recarregou */ }
+                catch { /* ignora se j√° recarregou */ }
             }
 
-            // Grava valores de inst‚ncia nas inst‚ncias do projeto
+            // Grava valores de inst√¢ncia nas inst√¢ncias do projeto
             if (instanceValues.Count > 0 && _projectDoc != null)
             {
                 var instances = new FilteredElementCollector(_projectDoc)
@@ -676,11 +864,11 @@ namespace SharedParamInjector.UI
 
                 if (instances.Count == 0)
                 {
-                    errors.Add("Par‚metros de inst‚ncia: nenhuma inst‚ncia encontrada no projeto.");
+                    errors.Add("Par√¢metros de inst√¢ncia: nenhuma inst√¢ncia encontrada no projeto.");
                 }
                 else
                 {
-                    using (var tProj = new Transaction(_projectDoc, "Setar valores de inst‚ncia"))
+                    using (var tProj = new Transaction(_projectDoc, "Setar valores de inst√¢ncia"))
                     {
                         tProj.Start();
                         foreach (var inst in instances)
@@ -718,7 +906,7 @@ namespace SharedParamInjector.UI
                                             break;
                                     }
                                 }
-                                catch (Exception ex) { errors.Add(kv.Key + " (inst‚ncia): " + ex.Message); }
+                                catch (Exception ex) { errors.Add(kv.Key + " (inst√¢ncia): " + ex.Message); }
                             }
                         }
                         tProj.Commit();
@@ -737,12 +925,12 @@ namespace SharedParamInjector.UI
 
         private void OpenInjectDialog()
         {
+            // Se o caminho n√£o foi passado pelo command, tenta localizar/pedir agora
+            if (string.IsNullOrEmpty(_sharedParamFile) || !System.IO.File.Exists(_sharedParamFile))
+                _sharedParamFile = SharedParamPathHelper.EnsurePath(_sharedParamFile ?? "");
+
             if (string.IsNullOrEmpty(_sharedParamFile))
-            {
-                MessageBox.Show("Caminho do arquivo de par‚metros compartilhados n„o disponÌvel.",
-                    "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
+                return; // usu√°rio cancelou o browser
 
             var allParams = SharedParamFileParser.Parse(_sharedParamFile);
             using (var dlg = new ParameterSelectionDialog(_familyName, allParams))
@@ -751,35 +939,95 @@ namespace SharedParamInjector.UI
                 var selected = dlg.SelectedEntries;
                 if (selected.Count == 0) return;
 
-                // Usa o overload que trabalha no familyDoc j· aberto,
-                // sem fazer EditFamily/LoadFamily ó evita invalidar _familyDoc.
                 string result = FamilyParamInjector.InjectParametersInOpenDoc(
                     _familyDoc, selected, _sharedParamFile);
 
-                MessageBox.Show(result, "Injetar Par‚metros",
+                MessageBox.Show(result, "Injetar Par√¢metros",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 LoadParams();
             }
         }
 
-        private void OpenConnectorDialog()
+        private void OpenAddFamilyParamDialog()
         {
-            if (_projectDoc == null || string.IsNullOrEmpty(_sharedParamFile))
+            var form = new WinForm
             {
-                MessageBox.Show("Contexto do projeto n„o disponÌvel.\nAbra pelo comando 'Conector ElÈtrico'.",
-                    "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Text = "Adicionar Par√¢metro de Fam√≠lia",
+                Size = new SWSize(450, 220),
+                StartPosition = FormStartPosition.CenterParent,
+                FormBorderStyle = FormBorderStyle.FixedDialog,
+                MaximizeBox = false,
+                MinimizeBox = false
+            };
+
+            var lblName = new Label { Text = "Nome do par√¢metro:", Left = 12, Top = 12, Width = 410 };
+            var txtName = new TextBox { Left = 12, Top = 32, Width = 410 };
+
+            var lblInstance = new Label { Text = "Incluir na inst√¢ncia:", Left = 12, Top = 62, Width = 200 };
+            var chkInstance = new CheckBox { Left = 12, Top = 82, Checked = true };
+
+            var btnOk = new Button
+            {
+                Text = "OK",
+                DialogResult = DialogResult.OK,
+                Left = 270,
+                Top = 120,
+                Width = 75
+            };
+            var btnCancel = new Button
+            {
+                Text = "Cancelar",
+                DialogResult = DialogResult.Cancel,
+                Left = 350,
+                Top = 120,
+                Width = 75
+            };
+
+            form.Controls.AddRange(new WinControl[] { lblName, txtName, lblInstance, chkInstance, btnOk, btnCancel });
+            form.AcceptButton = btnOk;
+            form.CancelButton = btnCancel;
+
+            if (form.ShowDialog() != DialogResult.OK) return;
+
+            string paramName = txtName.Text.Trim();
+            if (string.IsNullOrEmpty(paramName))
+            {
+                MessageBox.Show("Nome do par√¢metro n√£o pode estar vazio.", "Erro",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            var allParams = SharedParamFileParser.Parse(_sharedParamFile);
-            var currentSysType = ConnectorParamAssociator.ReadSystemType(_familyDoc);
-            using (var dlg = new ConnectorMappingDialog(_familyName, allParams, currentSysType))
+
+            try
             {
-                if (dlg.ShowDialog() != DialogResult.OK) return;
-                string result = ConnectorParamAssociator.ApplyAssociations(
-                    _familyDoc, dlg.SelectedMappings, _sharedParamFile, dlg.SelectedSystemType);
-                MessageBox.Show(result, "Vincular Conector",
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                FamilyManager famMan = _familyDoc.FamilyManager;
+
+                // Verificar se o par√¢metro j√° existe
+                if (famMan.GetParameters().Any(p => p.Definition.Name == paramName))
+                {
+                    MessageBox.Show("Um par√¢metro com esse nome j√° existe.", "Erro",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+
+                using (var t = new Transaction(_familyDoc, "Adicionar par√¢metro de fam√≠lia"))
+                {
+                    t.Start();
+
+                    // Criar par√¢metro de fam√≠lia local (n√£o compartilhado)
+                    FamilyParameter fp = famMan.AddParameter(paramName, GroupTypeId.Data, 
+                        SpecTypeId.String.Text, chkInstance.Checked);
+
+                    t.Commit();
+                }
+
+                MessageBox.Show($"Par√¢metro '{paramName}' adicionado com sucesso.",
+                    "Sucesso", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 LoadParams();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show("Erro ao adicionar par√¢metro: " + ex.Message, "Erro",
+                    MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -811,12 +1059,12 @@ namespace SharedParamInjector.UI
 
             if (_cmbTypes.Items.Count <= 1)
             {
-                MessageBox.Show("A famÌlia precisa ter ao menos um tipo. N„o È possÌvel excluir o ˙nico tipo.",
+                MessageBox.Show("A fam√≠lia precisa ter ao menos um tipo. N√£o √© poss√≠vel excluir o √∫nico tipo.",
                     "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
 
-            var confirm = MessageBox.Show($"Excluir o tipo \"{typeName}\"? Esta aÁ„o n„o pode ser desfeita.",
+            var confirm = MessageBox.Show($"Excluir o tipo \"{typeName}\"? Esta a√ß√£o n√£o pode ser desfeita.",
                 "Confirmar", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (confirm != DialogResult.Yes) return;
 
@@ -828,7 +1076,7 @@ namespace SharedParamInjector.UI
             if (ft == null) return;
             try
             {
-                using (var t = new Transaction(_familyDoc, "Excluir tipo da famÌlia"))
+                using (var t = new Transaction(_familyDoc, "Excluir tipo da fam√≠lia"))
                 {
                     t.Start();
                     famMan.DeleteCurrentType();
@@ -849,11 +1097,11 @@ namespace SharedParamInjector.UI
         {
             if (_projectDoc == null)
             {
-                MessageBox.Show("Contexto do projeto n„o disponÌvel.", "Aviso",
+                MessageBox.Show("Contexto do projeto n√£o dispon√≠vel.", "Aviso",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return;
             }
-            string newName = ShowInputDialog("Renomear FamÌlia", "Novo nome:", _familyName);
+            string newName = ShowInputDialog("Renomear Fam√≠lia", "Novo nome:", _familyName);
             if (string.IsNullOrWhiteSpace(newName) || newName == _familyName) return;
             try
             {
@@ -864,26 +1112,26 @@ namespace SharedParamInjector.UI
 
                 if (fam == null)
                 {
-                    MessageBox.Show("FamÌlia n„o encontrada no projeto.", "Erro",
+                    MessageBox.Show("Fam√≠lia n√£o encontrada no projeto.", "Erro",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                     return;
                 }
 
-                using (var t = new Transaction(_projectDoc, "Renomear famÌlia"))
+                using (var t = new Transaction(_projectDoc, "Renomear fam√≠lia"))
                 {
                     t.Start();
                     fam.Name = newName;
                     t.Commit();
                 }
 
-                // atualiza o nome interno para futuras operaÁıes
-                // _familyName È readonly, ent„o sÛ informamos
-                MessageBox.Show("FamÌlia renomeada para: " + newName, "Sucesso",
+                // atualiza o nome interno para futuras opera√ß√µes
+                // _familyName √© readonly, ent√£o s√≥ informamos
+                MessageBox.Show("Fam√≠lia renomeada para: " + newName, "Sucesso",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Erro ao renomear famÌlia: " + ex.Message, "Erro",
+                MessageBox.Show("Erro ao renomear fam√≠lia: " + ex.Message, "Erro",
                     MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
@@ -896,7 +1144,7 @@ namespace SharedParamInjector.UI
             if (string.IsNullOrWhiteSpace(newName) || newName == oldName) return;
             try
             {
-                using (var t = new Transaction(_familyDoc, "Renomear tipo da famÌlia"))
+                using (var t = new Transaction(_familyDoc, "Renomear tipo da fam√≠lia"))
                 {
                     t.Start();
                     famMan.RenameCurrentType(newName);
@@ -916,7 +1164,7 @@ namespace SharedParamInjector.UI
 
             string oldName = _grid.SelectedRows[0].Cells["colName"].Value?.ToString();
             if (string.IsNullOrEmpty(oldName)) return;
-            string newName = ShowInputDialog("Renomear par‚metro", "Novo nome:", oldName);
+            string newName = ShowInputDialog("Renomear par√¢metro", "Novo nome:", oldName);
             if (string.IsNullOrWhiteSpace(newName) || newName == oldName) return;
 
             FamilyManager famMan = _familyDoc.FamilyManager;
@@ -926,7 +1174,7 @@ namespace SharedParamInjector.UI
 
             try
             {
-                using (var t = new Transaction(_familyDoc, "Renomear par‚metro"))
+                using (var t = new Transaction(_familyDoc, "Renomear par√¢metro"))
                 {
                     t.Start();
                     famMan.RenameParameter(fp, newName);
@@ -951,15 +1199,15 @@ namespace SharedParamInjector.UI
             names.RemoveAll(string.IsNullOrEmpty);
 
             var confirm = MessageBox.Show(
-                "Excluir os seguintes par‚metros?\n\n  ï " + string.Join("\n  ï ", names) +
-                "\n\nEsta aÁ„o n„o pode ser desfeita.",
-                "Confirmar exclus„o", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                "Excluir os seguintes par√¢metros?\n\n  ‚Ä¢ " + string.Join("\n  ‚Ä¢ ", names) +
+                "\n\nEsta a√ß√£o n√£o pode ser desfeita.",
+                "Confirmar exclus√£o", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (confirm != DialogResult.Yes) return;
 
             FamilyManager famMan = _familyDoc.FamilyManager;
             var errors = new List<string>();
 
-            using (var t = new Transaction(_familyDoc, "Excluir par‚metros"))
+            using (var t = new Transaction(_familyDoc, "Excluir par√¢metros"))
             {
                 t.Start();
                 foreach (string name in names)
@@ -975,7 +1223,7 @@ namespace SharedParamInjector.UI
 
             LoadParams();
             if (errors.Count > 0)
-                MessageBox.Show("Alguns par‚metros n„o puderam ser removidos:\n\n" +
+                MessageBox.Show("Alguns par√¢metros n√£o puderam ser removidos:\n\n" +
                     string.Join("\n", errors), "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
@@ -1014,6 +1262,114 @@ namespace SharedParamInjector.UI
             form.CancelButton = btnCancel;
 
             return form.ShowDialog() == DialogResult.OK ? txt.Text.Trim() : null;
+        }
+
+        /// <summary>
+        /// Normaliza um label de grupo para um dos valores conhecidos no combo
+        /// </summary>
+        private string NormalizeGroupLabel(string label)
+        {
+            if (string.IsNullOrWhiteSpace(label))
+                return "Outros";
+
+            // Mapeamento de labels poss√≠veis do Revit para os nossos labels do combo
+            return label.ToLowerInvariant().Trim() switch
+            {
+                "identity data" => "Dados de identidade",
+                "dados de identidade" => "Dados de identidade",
+
+                "construction" => "Constru√ß√£o",
+                "constru√ß√£o" => "Constru√ß√£o",
+
+                "constraints" => "Dimens√µes",
+                "dimens√µes" => "Dimens√µes",
+                "restrictions" => "Restri√ß√µes",
+                "restri√ß√µes" => "Restri√ß√µes",
+
+                "materials" => "Materiais",
+                "materiais" => "Materiais",
+
+                "graphics" => "Gr√°ficos",
+                "gr√°ficos" => "Gr√°ficos",
+
+                "text" => "Texto",
+                "texto" => "Texto",
+
+                "data" => "Outros",
+                "outros" => "Outros",
+
+                _ => "Outros"
+            };
+        }
+
+        /// <summary>
+        /// Converte um label de grupo para seu ForgeTypeId correspondente
+        /// </summary>
+        private ForgeTypeId GetGroupTypeIdFromLabel(string label)
+        {
+            return label switch
+            {
+                "Dados de identidade" => GroupTypeId.IdentityData,
+                "Constru√ß√£o" => GroupTypeId.Construction,
+                "Dimens√µes" => GroupTypeId.Constraints,
+                "Materiais" => GroupTypeId.Materials,
+                "Gr√°ficos" => GroupTypeId.Graphics,
+                "Restri√ß√µes" => GroupTypeId.Constraints,
+                "Texto" => GroupTypeId.Text,
+                _ => GroupTypeId.Data
+            };
+        }
+
+        /// <summary>
+        /// Cria um painel de informa√ß√µes com cr√©ditos do plugin (reutiliz√°vel em outros di√°logos)
+        /// </summary>
+        public static WinPanel CreatePluginInfoPanel()
+        {
+            var panelInfo = new WinPanel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = SWColor.FromArgb(240, 240, 240),
+                BorderStyle = BorderStyle.FixedSingle,
+                Padding = new Padding(10, 4, 10, 4)
+            };
+
+            var lblInfo = new Label
+            {
+                Text = "Plugin Desenvolvido por Eng. Su√©lio L. de Alencar | Vers√£o 1.0.0 | ",
+                AutoSize = false,
+                Dock = DockStyle.Left,
+                TextAlign = System.Drawing.ContentAlignment.MiddleLeft,
+                Font = new SWFont("Segoe UI", 8.5f),
+                ForeColor = SWColor.FromArgb(64, 64, 64)
+            };
+
+            var linkWebsite = new LinkLabel
+            {
+                Text = "www.migrandoparabim.com.br",
+                AutoSize = true,
+                Dock = DockStyle.Left,
+                LinkColor = SWColor.FromArgb(0, 90, 160),
+                VisitedLinkColor = SWColor.FromArgb(128, 0, 128),
+                Font = new SWFont("Segoe UI", 8.5f),
+                Padding = new Padding(0, 4, 0, 0)
+            };
+            linkWebsite.Links.Add(0, linkWebsite.Text.Length, "https://www.migrandoparabim.com.br");
+            linkWebsite.LinkClicked += (s, e) =>
+            {
+                try
+                {
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = e.Link.LinkData?.ToString() ?? "https://www.migrandoparabim.com.br",
+                        UseShellExecute = true
+                    });
+                }
+                catch { }
+            };
+
+            panelInfo.Controls.Add(lblInfo);
+            panelInfo.Controls.Add(linkWebsite);
+            return panelInfo;
         }
     }
 }
