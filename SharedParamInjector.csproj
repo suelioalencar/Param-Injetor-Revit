@@ -18,7 +18,6 @@
   <ItemGroup>
     <Reference Include="System.Drawing" />
     <Reference Include="System.Net.Http" />
-    <Reference Include="System.Web.Extensions" />
     <Reference Include="System.Management" />
     <Reference Include="System.Reflection" />
     <Reference Include="PresentationCore">
@@ -42,6 +41,8 @@
     <EmbeddedResource Include="Resources\icon_connector.png" />
     <EmbeddedResource Include="Resources\icon_manage.png" />
     <EmbeddedResource Include="Resources\icon_export_sheets.png" />
+    <EmbeddedResource Include="Resources\icon_flex_connect.png" />
+    <EmbeddedResource Include="Resources\icon_flex_defaults.png" />
   </ItemGroup>
 
   <ItemGroup>
@@ -54,6 +55,8 @@
     <None Include="Installer\build_installer.ps1" />
     <None Include="Installer\Wix\Addins\SharedParamInjector.2024.addin" />
     <None Include="Installer\Wix\Addins\SharedParamInjector.2025.addin" />
+    <None Include="Installer\Wix\Addins\SharedParamInjector.2026.addin" />
+    <None Include="Installer\Wix\Addins\SharedParamInjector.2026.addin" />
     <None Include="Installer\Wix\EULA.rtf" />
     <None Include="Installer\Wix\SLToolsSetup.wxs" />
     <None Include="Obfuscation\confuserEx_config.crproj" />

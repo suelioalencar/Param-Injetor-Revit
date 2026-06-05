@@ -37,6 +37,7 @@
 			<Directory Id="AddinsDir" Name="Addins">
 			  <Directory Id="Addins2024Dir" Name="2024" />
 			  <Directory Id="Addins2025Dir" Name="2025" />
+			  <Directory Id="Addins2026Dir" Name="2026" />
 			</Directory>
 		  </Directory>
 		</Directory>
@@ -61,11 +62,22 @@
 	  </Component>
 	</DirectoryRef>
 
+	<DirectoryRef Id="Addins2026Dir">
+	  <Component Id="cmpPluginDll2026" Guid="*">
+		<File Id="filPluginDll2026" Source="..\..\Confused\SharedParamInjector.dll" KeyPath="yes" />
+	  </Component>
+	  <Component Id="cmpAddin2026" Guid="*">
+		<File Id="filAddin2026" Source="Addins\SharedParamInjector.2026.addin" KeyPath="yes" />
+	  </Component>
+	</DirectoryRef>
+
 	<Feature Id="MainFeature" Title="SL Tools" Level="1">
 		<ComponentRef Id="cmpPluginDll2024" />
 	  <ComponentRef Id="cmpAddin2024" />
 		<ComponentRef Id="cmpPluginDll2025" />
 	  <ComponentRef Id="cmpAddin2025" />
+		<ComponentRef Id="cmpPluginDll2026" />
+	  <ComponentRef Id="cmpAddin2026" />
 	</Feature>
 
 	<UIRef Id="WixUI_Minimal" />

@@ -9,9 +9,6 @@ using SharedParamInjector.Licensing;
 
 namespace SharedParamInjector
 {
-    /// <summary>
-    /// Ponto de entrada do add-in. Cria a aba e os bot�es no ribbon do Revit.
-    /// </summary>
     [Obfuscation(Exclude = true, ApplyToMembers = true)]
     public class App : IExternalApplication
     {
@@ -25,44 +22,42 @@ namespace SharedParamInjector
                 string tabName = "SL Tools";
                 application.CreateRibbonTab(tabName);
 
-                RibbonPanel panel = application.CreateRibbonPanel(tabName, "Par�metros Compartilhados");
-
                 string dllPath = Assembly.GetExecutingAssembly().Location;
 
-                // ?? Bot�o 1: Injetar Par�metros ??
+                // ── Painel: Parâmetros Compartilhados ─────────────────────────
+                RibbonPanel panel = application.CreateRibbonPanel(tabName, "Parâmetros Compartilhados");
+
                 var btnInject = new PushButtonData(
                     "InjectParams",
-                    "Injetar\nPar�metros",
+                    "Injetar\nParâmetros",
                     dllPath,
                     "SharedParamInjector.Commands.InjectParametersCommand")
                 {
-                    ToolTip = "Selecione uma fam�lia e injete par�metros compartilhados nela.",
+                    ToolTip = "Selecione uma família e injete parâmetros compartilhados nela.",
                     LongDescription =
-                        "Abre o arquivo de Shared Parameters, permite escolher quais par�metros " +
-                        "adicionar � fam�lia selecionada e os injeta automaticamente."
+                        "Abre o arquivo de Shared Parameters, permite escolher quais parâmetros " +
+                        "adicionar à família selecionada e os injeta automaticamente."
                 };
 
-                // ?? Bot�o 2: Associar Conector El�trico ??
                 var btnConnector = new PushButtonData(
                     "MapConnector",
-                    "Conector\nEl�trico",
+                    "Conector\nElétrico",
                     dllPath,
                     "SharedParamInjector.Commands.MapConnectorCommand")
                 {
-                    ToolTip = "Associa par�metros nativos do conector el�trico a par�metros compartilhados.",
+                    ToolTip = "Associa parâmetros nativos do conector elétrico a parâmetros compartilhados.",
                     LongDescription =
-                        "Para fam�lias el�tricas, mapeia Tens�o, Fator de Pot�ncia, N�mero de Polos " +
-                        "e outros par�metros nativos do conector ao par�metro compartilhado correspondente."
+                        "Para famílias elétricas, mapeia Tensão, Fator de Potência, Número de Polos " +
+                        "e outros parâmetros nativos do conector ao parâmetro compartilhado correspondente."
                 };
 
-                // ?? Bot�o 3: Gerenciar Par�metros da Fam�lia ??
                 var btnManage = new PushButtonData(
                     "ManageFamilyParams",
-                    "Gerenciar\nPar�metros",
+                    "Gerenciar\nParâmetros",
                     dllPath,
                     "SharedParamInjector.Commands.ManageFamilyParamsCommand")
                 {
-                    ToolTip = "Lista, renomeia e exclui par�metros de fam�lia (n�o compartilhados).",
+                    ToolTip = "Lista, renomeia e exclui parâmetros de família (não compartilhados)."
                 };
 
                 btnInject.LargeImage    = LoadIcon("icon_inject");
@@ -75,7 +70,7 @@ namespace SharedParamInjector
                 panel.AddSeparator();
                 panel.AddItem(btnManage);
 
-                // ?? Painel: Exportar Pranchas ??????????????????????????????????
+                // ── Painel: Exportar Pranchas ──────────────────────────────────
                 RibbonPanel panelExport = application.CreateRibbonPanel(tabName, "Exportar Pranchas");
 
                 var btnExport = new PushButtonData(
@@ -86,69 +81,53 @@ namespace SharedParamInjector
                 {
                     ToolTip = "Exporta pranchas selecionadas para PDF ou DWG.",
                     LongDescription =
-                        "Abre um di�logo para selecionar as pranchas do projeto e escolher " +
-                        "o formato de sa�da (PDF ou DWG). Os arquivos s�o salvos na pasta informada."
+                        "Abre um diálogo para selecionar as pranchas do projeto e escolher " +
+                        "o formato de saída (PDF ou DWG). Os arquivos são salvos na pasta informada."
                 };
 
                 btnExport.LargeImage = LoadIcon("icon_export_sheets");
                 panelExport.AddItem(btnExport);
 
-                // ?? Painel: Tubula��o Flex�vel ??????????????????????????????????????
-                RibbonPanel panelFlex = application.CreateRibbonPanel(tabName, "Tubula��o Flex�vel");
+                // ── Painel: Tubulação Flexível ─────────────────────────────────
+                RibbonPanel panelFlex = application.CreateRibbonPanel(tabName, "Tubulação Flexível");
 
                 var btnFlexPipe = new PushButtonData(
                     "ConnectFlexPipe",
-                    "Conectar\nFlex�vel",
+                    "Conectar\nFlexível",
                     dllPath,
                     "SharedParamInjector.Commands.ConnectFlexPipeCommand")
                 {
-                    ToolTip = "Conecta duas fam�lias com conectores de tubula��o flex�vel.",
+                    ToolTip = "Conecta duas famílias com conectores de tubulação flexível.",
                     LongDescription =
-                        "Selecione duas fam�lias que possuam conectores de tubula��o flex�vel. " +
-                        "O algoritmo avalia dist�ncia, dire��o e sentido de cada conector para " +
-                        "determinar automaticamente o par ideal e criar o tubo flex�vel entre eles."
+                        "Selecione duas famílias que possuam conectores de tubulação flexível. " +
+                        "O algoritmo avalia distância, direção e sentido de cada conector para " +
+                        "determinar automaticamente o par ideal e criar o tubo flexível entre eles."
                 };
 
                 var btnFlexDefaults = new PushButtonData(
                     "FlexPipeDefaults",
-                    "Padr?es\nFlex?vel",
+                    "Padrões\nFlexível",
                     dllPath,
                     "SharedParamInjector.Commands.FlexPipeDefaultsCommand")
                 {
-                    ToolTip = "Define o tipo e di?metro padr?o da tubula??o flex?vel.",
+                    ToolTip = "Define o tipo e diâmetro padrão da tubulação flexível.",
                     LongDescription =
-                        "Configura os padr?es de tipo e di?metro usados automaticamente " +
-                        "pelo comando Conectar Flex?vel."
+                        "Configura os padrões de tipo e diâmetro usados automaticamente " +
+                        "pelo comando Conectar Flexível."
                 };
 
-                btnFlexPipe.LargeImage = LoadIcon("icon_connector");
-                btnFlexDefaults.LargeImage = LoadIcon("icon_manage");
+                btnFlexPipe.LargeImage     = LoadIcon("icon_flex_connect");
+                btnFlexDefaults.LargeImage = LoadIcon("icon_flex_defaults");
+
                 panelFlex.AddItem(btnFlexPipe);
                 panelFlex.AddSeparator();
                 panelFlex.AddItem(btnFlexDefaults);
-
-                // ?? Painel: Viewports ???????????????????????????????????????????????
-                RibbonPanel panelViewports = application.CreateRibbonPanel(tabName, "Viewports");
-
-                var btnLinkViewports = new PushButtonData(
-                    "LinkViewportCrop",
-                    "Ligar\nViewports",
-                    dllPath,
-                    "SharedParamInjector.Commands.LinkViewportToCropRegionCommand")
-                {
-                    ToolTip = "Liga um viewport a uma regi�o de recorte de outro viewport na folha.",
-                    LongDescription =
-                        "Clique em um viewport de origem e depois na regi�o de recorte de outro viewport. " +
-                        "O comando desenha uma linha de detalhe entre os dois pontos clicados."
-                };
-
-                btnLinkViewports.LargeImage = LoadIcon("icon_connector");
 
                 return Result.Succeeded;
             }
             catch (Exception ex)
             {
-                TaskDialog.Show("SharedParamInjector � Erro de inicializa��o", ex.Message);
+                TaskDialog.Show("SL Tools — Erro de inicialização", ex.Message);
                 return Result.Failed;
             }
         }
@@ -168,7 +147,7 @@ namespace SharedParamInjector
                 var img = new BitmapImage();
                 img.BeginInit();
                 img.StreamSource = s;
-                img.CacheOption = BitmapCacheOption.OnLoad;
+                img.CacheOption  = BitmapCacheOption.OnLoad;
                 img.EndInit();
                 return img;
             }

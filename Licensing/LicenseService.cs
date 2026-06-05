@@ -4,14 +4,13 @@ using System.Management;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace SharedParamInjector.Licensing
 {
     internal static class LicenseService
     {
-        private const string ValidateUrl = "https://SEU-SERVIDOR.up.railway.app/validate";
+        private const string ValidateUrl = "https://sl-tools-license-server-production.up.railway.app/validate";
         private static readonly string AppDir = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "SL Tools");
         private static readonly string LicensePath = Path.Combine(AppDir, "license.key");
@@ -70,35 +69,24 @@ namespace SharedParamInjector.Licensing
             {
                 using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(10) };
 
-                var serializer = new JavaScriptSerializer();
-                string payload = serializer.Serialize(new { key = key, hwid = hwid });
+                // Build JSON manually — avoids System.Web.Extensions / JavaScriptSerializer
+                string payload = $"{{\"key\":\"{EscapeJson(key)}\",\"hwid\":\"{EscapeJson(hwid)}\"}}";
                 using var content = new StringContent(payload, Encoding.UTF8, "application/json");
 
                 var resp = client.PostAsync(ValidateUrl, content).GetAwaiter().GetResult();
                 string json = resp.Content.ReadAsStringAsync().GetAwaiter().GetResult();
 
-                dynamic parsed = serializer.DeserializeObject(json);
-                bool valid = false;
+                bool valid = JsonReadBool(json, "valid");
+                string srvMessage = JsonReadString(json, "message");
 
-                if (parsed is System.Collections.Generic.Dictionary<string, object> dict)
+                if (valid)
                 {
-                    if (dict.ContainsKey("valid"))
-                        valid = Convert.ToBoolean(dict["valid"]);
-
-                    if (valid)
-                    {
-                        SaveLastValid();
-                        message = dict.ContainsKey("message")
-                            ? Convert.ToString(dict["message"])
-                            : "Licença válida.";
-                        return true;
-                    }
-
-                    message = dict.ContainsKey("message")
-                        ? Convert.ToString(dict["message"])
-                        : "Licença inválida.";
+                    SaveLastValid();
+                    message = string.IsNullOrWhiteSpace(srvMessage) ? "Licença válida." : srvMessage;
+                    return true;
                 }
 
+                message = string.IsNullOrWhiteSpace(srvMessage) ? "Licença inválida." : srvMessage;
                 return false;
             }
             catch
@@ -112,6 +100,50 @@ namespace SharedParamInjector.Licensing
                 message = "Falha de conexão com servidor de licença e período offline expirado.";
                 return false;
             }
+        }
+
+        // --- minimal JSON helpers (no external deps, no regex) ---
+
+        private static string EscapeJson(string s)
+        {
+            if (s == null) return string.Empty;
+            var sb = new StringBuilder(s.Length);
+            foreach (char c in s)
+            {
+                if (c == '"')  sb.Append('\\').Append('"');
+                else if (c == '\\') sb.Append('\\').Append('\\');
+                else sb.Append(c);
+            }
+            return sb.ToString();
+        }
+
+        // Returns the raw value string after "field": in flat JSON
+        private static string JsonRawValue(string json, string field)
+        {
+            string needle = "\"" + field + "\"";
+            int fi = json.IndexOf(needle, StringComparison.OrdinalIgnoreCase);
+            if (fi < 0) return null;
+            int colon = json.IndexOf(':', fi + needle.Length);
+            if (colon < 0) return null;
+            int start = colon + 1;
+            while (start < json.Length && json[start] == ' ') start++;
+            if (start >= json.Length) return null;
+            int end = start;
+            while (end < json.Length && json[end] != ',' && json[end] != '}') end++;
+            return json.Substring(start, end - start).Trim();
+        }
+
+        private static bool JsonReadBool(string json, string field)
+        {
+            string raw = JsonRawValue(json, field);
+            return string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string JsonReadString(string json, string field)
+        {
+            string raw = JsonRawValue(json, field);
+            if (raw == null || raw.Length < 2 || raw[0] != '"') return string.Empty;
+            return raw.Substring(1, raw.Length - 2).Replace("\\\"", "\"");
         }
 
         public static string GetHWID()

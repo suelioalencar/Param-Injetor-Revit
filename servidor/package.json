@@ -1,8 +1,11 @@
 {
-  "name": "coord-license-server",
+  "name": "sl-tools-license-server",
   "version": "1.0.0",
-  "description": "Licensing server for Revit plugin",
+  "description": "Licensing server for SL Tools Revit plugin",
   "main": "server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
     "start": "node server.js"
   },

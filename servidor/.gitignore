@@ -1,0 +1,7 @@
+# Secrets — NEVER commit these
+.env
+licenses.json
+
+# Node
+node_modules/
+npm-debug.log*
